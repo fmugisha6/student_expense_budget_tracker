@@ -1,4 +1,4 @@
-"re the""Create the project tables in the configured MySQL database."""
+"""Creating the project tables in the configured MySQL database."""
 
 from pathlib import Path
 
