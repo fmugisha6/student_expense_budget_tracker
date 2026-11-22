@@ -1,20 +1,24 @@
+from models.budget_history import BudgetHistory
 from models.transaction import Transaction
 from services.transaction_service import TransactionService
 from models.budget import Budget
-from services.budget_service import BudgetService 
+from services.budget_service import BudgetService
 from services.report_service import ReportService
 from utils.validators import (
     validate_amount,
     validate_text,
     validate_date,
-    validate_positive_integer
+    validate_positive_integer,
+    validate_transaction_type,
 )
+
+
 class Menu:
     def __init__(self):
         self.transaction_service = TransactionService()
-        self.budget_service = BudgetService() 
+        self.budget_service = BudgetService()
         self.report_service = ReportService()
-    
+
     def display_menu(self):
         print("\n======================================")
         print(" STUDENT EXPENSE AND BUDGET TRACKER")
@@ -31,6 +35,27 @@ class Menu:
         print("10. View budget history")
         print("0. Exit")
         print("======================================")
+
+    def _select_budget_id(self, prompt):
+        budgets = self.budget_service.get_all_budgets()
+        if not budgets:
+            print("No budgets found.")
+            return None
+
+        print("\n===== AVAILABLE BUDGETS =====")
+        for budget in budgets:
+            print(
+                f"ID: {budget['id']} | "
+                f"Name: {budget['period_name']} | "
+                f"Start: {budget['start_date']} | "
+                f"End: {budget['end_date']}"
+            )
+
+        budget_id = validate_positive_integer(input(prompt))
+        if not any(budget["id"] == budget_id for budget in budgets):
+            print("Budget not found.")
+            return None
+        return budget_id
 
     def _record_transaction(self, transaction_type):
         try:
@@ -81,14 +106,9 @@ class Menu:
                 input("Enter transaction ID to edit: ")
             )
 
-            transaction_type = validate_text(
-                input("Enter new type (income/expense): "),
-                "Transaction type"
+            transaction_type = validate_transaction_type(
+                input("Enter new type (income/expense): ")
             )
-
-            if transaction_type not in ["income", "expense"]:
-                print("Invalid transaction type!")
-                return
 
             amount = validate_amount(input("Enter new amount: "))
             category = validate_text(input("Enter new category: "), "Category")
@@ -104,28 +124,32 @@ class Menu:
                 transaction_date=transaction_date
             )
 
-            self.transaction_service.update_transaction(transaction)
-            print("Transaction updated successfully!")
+            if self.transaction_service.update_transaction(transaction):
+                print("Transaction updated successfully!")
+            else:
+                print("Transaction not found.")
 
         except Exception as error:
             print(f"Error: {error}")
 
-        
-        
-     
-    def _delete_transaction(self):   
+
+
+
+    def _delete_transaction(self):
         try:
             transaction_id = validate_positive_integer(
                 input("Enter transaction ID to delete: ")
             )
 
-            self.transaction_service.delete_transaction(transaction_id)
-            print("Transaction deleted successfully!")
+            if self.transaction_service.delete_transaction(transaction_id):
+                print("Transaction deleted successfully!")
+            else:
+                print("Transaction not found.")
 
         except Exception as error:
-            print(f"Error: {error}") 
+            print(f"Error: {error}")
 
-    
+
     def _create_budget(self):
         try:
             period_name = validate_text(
@@ -163,28 +187,14 @@ class Menu:
         except Exception as error:
             print(f"Error: {error}")
 
-            
+
     def _view_budget_summary(self):
         try:
-            budgets = self.budget_service.get_all_budgets()
-
-            if not budgets:
-                print("No budgets found.")
-                return
-
-            print("\n===== AVAILABLE BUDGETS =====")
-
-            for budget in budgets:
-                print(
-                    f"ID: {budget['id']} | "
-                    f"Name: {budget['period_name']} | "
-                    f"Start: {budget['start_date']} | "
-                    f"End: {budget['end_date']}"
-                )
-
-            budget_id = validate_positive_integer(
-                input("Enter budget ID to view summary: ")
+            budget_id = self._select_budget_id(
+                "Enter budget ID to view summary: "
             )
+            if budget_id is None:
+                return
 
             summary = self.budget_service.get_budget_summary(budget_id)
 
@@ -206,26 +216,13 @@ class Menu:
 
         except Exception as error:
             print(f"Error: {error}")
-    
+
     def _view_spending_by_category(self):
-             print("\n===== SPENDING BY CATEGORY =====")
-
+        print("\n===== SPENDING BY CATEGORY =====")
         try:
-            budgets = self.budget_service.get_all_budgets()
-
-            if not budgets:
-                print("No budgets found.")
+            budget_id = self._select_budget_id("Enter budget ID: ")
+            if budget_id is None:
                 return
-
-            for budget in budgets:
-                print(
-                    f"ID: {budget['id']} | "
-                    f"Name: {budget['period_name']}"
-                )
-
-            budget_id = validate_positive_integer(
-                input("Enter budget ID: ")
-            )
 
             spending = self.report_service.get_spending_by_category(budget_id)
 
@@ -241,46 +238,91 @@ class Menu:
                 print(f"{item['category']}: {item['total_spent']:.2f}")
 
         except Exception as error:
-                print(f"Error: {error}")
+            print(f"Error: {error}")
+
+    def _save_budget_history(self):
+        try:
+            budget_id = self._select_budget_id(
+                "Enter budget ID to save to history: "
+            )
+            if budget_id is None:
+                return
+
+            summary = self.budget_service.get_budget_summary(budget_id)
+            if not summary:
+                print("Budget not found.")
+                return
+
+            history = BudgetHistory(
+                budget_id=budget_id,
+                total_income=summary["total_income"],
+                total_expenses=summary["total_expenses"],
+                remaining_cash=summary["remaining_cash"],
+                remaining_budget=summary["remaining_budget"],
+            )
+            history_id = self.report_service.save_budget_history(history)
+            print(f"Budget summary saved to history. ID: {history_id}")
+        except Exception as error:
+            print(f"Error: {error}")
+
+    def _view_budget_history(self):
+        try:
+            budget_id = self._select_budget_id(
+                "Enter budget ID to view history: "
+            )
+            if budget_id is None:
+                return
+
+            history = self.report_service.get_budget_history(budget_id)
+            if not history:
+                print("No budget history found.")
+                return
+
+            print("\n===== BUDGET HISTORY =====")
+            for entry in history:
+                print(f"History ID: {entry['id']}")
+                print(f"Saved at: {entry['saved_at']}")
+                print(f"Total income: {entry['total_income']}")
+                print(f"Total expenses: {entry['total_expenses']}")
+                print(f"Remaining cash: {entry['remaining_cash']}")
+                print(f"Remaining budget: {entry['remaining_budget']}")
+                print("----------------------------")
+        except Exception as error:
+            print(f"Error: {error}")
+
     def run(self):
+        try:
+            while True:
+                self.display_menu()
+                choice = input("Enter your choice: ").strip()
 
-        while True:
-            self.display_menu()
-            choice = input("Enter your choice: ").strip()
-
-            if choice == "1":
-                self._record_transaction("income")
-
-            elif choice == "2":
-                self._record_transaction("expense")
-
-            elif choice == "3":
-                self._view_transactions()
-
-            elif choice == "4":
-                self._edit_transaction()  
-
-            elif choice == "5":
-                self._delete_transaction()
-
-            elif choice == "6":
-                self._create_budget()
-
-            elif choice == "7":
-                self._view_budget_summary()
-
-            elif choice == "8":
-                self._view_spending_by_category()
-            elif choice == "9":
-                print("Feature 9 is under development.")
-            elif choice == "10":
-                print("Feature 10 is under development.") 
-            elif choice == "0":
-                print("Thank you for using Student Expense and Budget Tracker!")
-                break
-
-            else:
-                print("Invalid choice! Please try again.")       
+                if choice == "1":
+                    self._record_transaction("income")
+                elif choice == "2":
+                    self._record_transaction("expense")
+                elif choice == "3":
+                    self._view_transactions()
+                elif choice == "4":
+                    self._edit_transaction()
+                elif choice == "5":
+                    self._delete_transaction()
+                elif choice == "6":
+                    self._create_budget()
+                elif choice == "7":
+                    self._view_budget_summary()
+                elif choice == "8":
+                    self._view_spending_by_category()
+                elif choice == "9":
+                    self._save_budget_history()
+                elif choice == "10":
+                    self._view_budget_history()
+                elif choice == "0":
+                    print("Thank you for using Student Expense and Budget Tracker!")
+                    break
+                else:
+                    print("Invalid choice! Please try again.")
+        except KeyboardInterrupt:
+            print("\nApplication has been force quit.")
 
 
 
@@ -288,4 +330,4 @@ if __name__ == "__main__":
     menu = Menu()
     menu.run()
 
-      
+

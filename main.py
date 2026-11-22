@@ -14,6 +14,8 @@ def main():
         print("Unable to start the application.")
         print("Check your database settings and connection.")
         print("Error:", error)
+    except KeyboardInterrupt:
+        print("\nApplication has been force quit.")
     finally:
         if connection and connection.is_connected():
             connection.close()
