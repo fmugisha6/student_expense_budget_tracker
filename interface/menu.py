@@ -21,7 +21,7 @@ class Menu:
 
     def display_menu(self):
         print("\n======================================")
-        print("Pesapal")
+        print("               Pesapal")
         print("======================================")
         print("1. Add income")
         print("2. Add expense")
